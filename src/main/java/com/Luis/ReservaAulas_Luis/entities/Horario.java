@@ -1,0 +1,31 @@
+package com.Luis.ReservaAulas_Luis.entities;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalTime;
+import java.util.List;
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Entity
+@Table(name = "horario")
+public class Horario {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private  long id;
+    @Enumerated(EnumType.STRING)
+    private DiaSemana diaSemana;
+    private int sesionDia;
+    private LocalTime horaInicio;
+    private LocalTime horaFin;
+    @JsonIgnore
+    @ManyToMany(mappedBy = "horarios")
+    private List<Reserva> reservas;
+    public enum DiaSemana{
+        LUNES,MARTES,MIERCOLES,JUEVES,VIERNES
+    }
+}

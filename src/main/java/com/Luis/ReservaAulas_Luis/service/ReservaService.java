@@ -1,0 +1,171 @@
+package com.Luis.ReservaAulas_Luis.service;
+
+import com.Luis.ReservaAulas_Luis.entities.Aula;
+import com.Luis.ReservaAulas_Luis.entities.Horario;
+import com.Luis.ReservaAulas_Luis.entities.Reserva;
+import com.Luis.ReservaAulas_Luis.exception.ReservaException;
+import com.Luis.ReservaAulas_Luis.repository.AulaRepository;
+import com.Luis.ReservaAulas_Luis.repository.ReservaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+@Transactional
+public class ReservaService {
+
+    @Autowired
+    private ReservaRepository reservaRepository;
+
+    @Autowired
+    private AulaRepository aulaRepository;
+
+    /**
+     * Obtener todas las reservas
+     */
+    public List<Reserva> obtenerTodasLasReservas() {
+        return reservaRepository.findAll();
+    }
+
+    /**
+     * Obtener una reserva por ID
+     */
+    public Optional<Reserva> obtenerReservaPorId(Long id) {
+        return reservaRepository.findById(id);
+    }
+
+    /**
+     * Crear una nueva reserva con validaciones
+     */
+    public Reserva crearReserva(Reserva reserva) {
+        // Validar que el aula existe
+        if (reserva.getAula() == null || reserva.getAula().getId() == null) {
+            throw new ReservaException("El aula es requerida");
+        }
+
+        Aula aula = aulaRepository.findById(reserva.getAula().getId())
+                .orElseThrow(() -> new ReservaException("El aula no existe"));
+
+        // Validar que no sea una fecha en el pasado
+        validarFechaNoEsPasado(reserva.getFecha().toLocalDate());
+
+        // Validar que el número de asistentes no supere la capacidad del aula
+        validarCapacidadAula(reserva.getNumAsistentes(), aula.getCapacidad());
+
+        // Validar que no haya solapamiento de reservas
+        validarSolapamientoReservas(aula, reserva.getFecha().toLocalDate(), reserva.getHorarios());
+
+        reserva.setAula(aula);
+        return reservaRepository.save(reserva);
+    }
+
+    /**
+     * Actualizar una reserva existente
+     */
+    public Reserva actualizarReserva(Long id, Reserva reservaActualizada) {
+        Reserva reservaExistente = reservaRepository.findById(id)
+                .orElseThrow(() -> new ReservaException("La reserva no existe"));
+
+        // Validar que no sea una fecha en el pasado
+        validarFechaNoEsPasado(reservaActualizada.getFecha().toLocalDate());
+
+        // Validar capacidad
+        Aula aula = reservaExistente.getAula();
+        validarCapacidadAula(reservaActualizada.getNumAsistentes(), aula.getCapacidad());
+
+        // Validar solapamiento solo si cambia la fecha u horarios
+        if (!reservaExistente.getFecha().equals(reservaActualizada.getFecha()) ||
+                !reservaExistente.getHorarios().equals(reservaActualizada.getHorarios())) {
+            validarSolapamientoReservas(aula, reservaActualizada.getFecha().toLocalDate(),
+                    reservaActualizada.getHorarios(), id);
+        }
+
+        reservaExistente.setFecha(reservaActualizada.getFecha());
+        reservaExistente.setMotivo(reservaActualizada.getMotivo());
+        reservaExistente.setNumAsistentes(reservaActualizada.getNumAsistentes());
+        reservaExistente.setHorarios(reservaActualizada.getHorarios());
+
+        return reservaRepository.save(reservaExistente);
+    }
+
+    /**
+     * Eliminar una reserva
+     */
+    public void eliminarReserva(Long id) {
+        if (!reservaRepository.existsById(id)) {
+            throw new ReservaException("La reserva no existe");
+        }
+        reservaRepository.deleteById(id);
+    }
+
+    /**
+     * Obtener todas las reservas de un aula
+     */
+    public List<Reserva> obtenerReservasPorAula(Long aulaId) {
+        Aula aula = aulaRepository.findById(aulaId)
+                .orElseThrow(() -> new ReservaException("El aula no existe"));
+        return reservaRepository.findByAula(aula);
+    }
+
+    /**
+     * Obtener las reservas futuras de un aula
+     */
+    public List<Reserva> obtenerReservasFuturas(Long aulaId) {
+        Aula aula = aulaRepository.findById(aulaId)
+                .orElseThrow(() -> new ReservaException("El aula no existe"));
+        return reservaRepository.findReservasFuturas(aula, LocalDate.now());
+    }
+
+    // ==================== VALIDACIONES ====================
+
+    /**
+     * Validar que la fecha no sea en el pasado
+     */
+    private void validarFechaNoEsPasado(LocalDate fecha) {
+        if (fecha.isBefore(LocalDate.now())) {
+            throw new ReservaException("No se pueden realizar reservas en fechas pasadas");
+        }
+    }
+
+    /**
+     * Validar que el número de asistentes no supere la capacidad del aula
+     */
+    private void validarCapacidadAula(Integer numAsistentes, Integer capacidad) {
+        if (numAsistentes == null || numAsistentes <= 0) {
+            throw new ReservaException("El número de asistentes debe ser mayor a 0");
+        }
+        if (numAsistentes > capacidad) {
+            throw new ReservaException("El número de asistentes (" + numAsistentes +
+                    ") supera la capacidad del aula (" + capacidad + ")");
+        }
+    }
+
+    /**
+     * Validar que no haya solapamiento de reservas (al crear)
+     */
+    private void validarSolapamientoReservas(Aula aula, LocalDate fecha, List<Horario> horarios) {
+        List<Reserva> reservasConflicto = reservaRepository.findReservasQueSesolapan(aula, fecha, horarios);
+
+        if (!reservasConflicto.isEmpty()) {
+            throw new ReservaException("Ya existe una reserva en el aula para esa fecha y horario");
+        }
+    }
+
+    /**
+     * Validar que no haya solapamiento de reservas
+     */
+    private void validarSolapamientoReservas(Aula aula, LocalDate fecha, List<Horario> horarios, Long reservaActualId) {
+        List<Reserva> reservasConflicto = reservaRepository.findReservasQueSesolapan(aula, fecha, horarios);
+
+        /* Filtrar la reserva actual si existe en los resultados
+        reservasConflicto.removeIf(r -> r.getId().equals(reservaActualId));
+*/
+        if (!reservasConflicto.isEmpty()) {
+            throw new ReservaException("Ya existe una reserva en el aula para esa fecha y horario");
+        }
+    }
+}
