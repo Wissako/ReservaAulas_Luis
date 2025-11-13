@@ -1,10 +1,13 @@
 package com.Luis.ReservaAulas_Luis.controllers;
 
+import com.Luis.ReservaAulas_Luis.DTO.HorarioRequest;
 import com.Luis.ReservaAulas_Luis.entities.Horario;
 import com.Luis.ReservaAulas_Luis.repository.HorarioRepository;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,8 +22,10 @@ public class HorarioController {
     private HorarioRepository horarioRepository;
 
     /**
-     *Lista de todos los horarios
+     * Lista de todos los horarios
+     * ADMIN y PROFESOR pueden ver
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROFESOR')")
     @GetMapping
     public ResponseEntity<List<Horario>> listarHorarios() {
         List<Horario> horarios = horarioRepository.findAll();
@@ -29,7 +34,9 @@ public class HorarioController {
 
     /**
      * Obtener un horario por ID
+     * ADMIN y PROFESOR pueden ver
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROFESOR')")
     @GetMapping("/{id}")
     public ResponseEntity<Horario> obtenerHorario(@PathVariable Long id) {
         Optional<Horario> horario = horarioRepository.findById(id);
@@ -39,20 +46,31 @@ public class HorarioController {
 
     /**
      * Crear nuevo horario
+     * Solo ADMIN puede crear
      */
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
-    public ResponseEntity<Horario> crearHorario(@RequestBody Horario horario) {
+    public ResponseEntity<Horario> crearHorario(@Valid @RequestBody HorarioRequest horarioRequest) {
+        Horario horario = new Horario();
+        horario.setDiaSemana(horarioRequest.diaSemana());
+        horario.setSesionDia(horarioRequest.sesionDia());
+        horario.setHoraInicio(horarioRequest.horaInicio());
+        horario.setHoraFin(horarioRequest.horaFin());
+
         Horario horarioCreado = horarioRepository.save(horario);
         return ResponseEntity.status(HttpStatus.CREATED).body(horarioCreado);
     }
 
     /**
      * Actualizar un horario
+     * Solo ADMIN puede actualizar
      */
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}")
     public ResponseEntity<Horario> actualizarHorario(
             @PathVariable Long id,
-            @RequestBody Horario horarioActualizado) {
+            @Valid @RequestBody HorarioRequest horarioRequest) {
+
         Optional<Horario> horarioExistente = horarioRepository.findById(id);
 
         if (horarioExistente.isEmpty()) {
@@ -60,18 +78,20 @@ public class HorarioController {
         }
 
         Horario horario = horarioExistente.get();
-        horario.setDiaSemana(horarioActualizado.getDiaSemana());
-        horario.setSesionDia(horarioActualizado.getSesionDia());
-        horario.setHoraInicio(horarioActualizado.getHoraInicio());
-        horario.setHoraFin(horarioActualizado.getHoraFin());
+        horario.setDiaSemana(horarioRequest.diaSemana());
+        horario.setSesionDia(horarioRequest.sesionDia());
+        horario.setHoraInicio(horarioRequest.horaInicio());
+        horario.setHoraFin(horarioRequest.horaFin());
 
         Horario horarioGuardado = horarioRepository.save(horario);
         return ResponseEntity.ok(horarioGuardado);
     }
 
     /**
-     *Eliminar un horario
+     * Eliminar un horario
+     * Solo ADMIN puede eliminar
      */
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarHorario(@PathVariable Long id) {
         if (!horarioRepository.existsById(id)) {
@@ -82,8 +102,10 @@ public class HorarioController {
     }
 
     /**
-     * horarios por día de la semana
+     * Horarios por día de la semana
+     * ADMIN y PROFESOR pueden ver
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROFESOR')")
     @GetMapping("/dia/{diaSemana}")
     public ResponseEntity<List<Horario>> obtenerHorariosPorDia(
             @PathVariable Horario.DiaSemana diaSemana) {
@@ -92,8 +114,10 @@ public class HorarioController {
     }
 
     /**
-     *Obtener horarios por sesión del día
+     * Obtener horarios por sesión del día
+     * ADMIN y PROFESOR pueden ver
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROFESOR')")
     @GetMapping("/sesion/{sesionDia}")
     public ResponseEntity<List<Horario>> obtenerHorariosPorSesion(
             @PathVariable int sesionDia) {

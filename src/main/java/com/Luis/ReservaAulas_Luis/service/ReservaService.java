@@ -6,7 +6,7 @@ import com.Luis.ReservaAulas_Luis.entities.Reserva;
 import com.Luis.ReservaAulas_Luis.exception.ReservaException;
 import com.Luis.ReservaAulas_Luis.repository.AulaRepository;
 import com.Luis.ReservaAulas_Luis.repository.ReservaRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,14 +15,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
-@Transactional
+@AllArgsConstructor
 public class ReservaService {
-
-    @Autowired
-    private ReservaRepository reservaRepository;
-
-    @Autowired
-    private AulaRepository aulaRepository;
+    private final ReservaRepository reservaRepository;
+    private final AulaRepository aulaRepository;
 
     /**
      * Obtener todas las reservas
@@ -41,6 +37,8 @@ public class ReservaService {
     /**
      * Crear una nueva reserva con validaciones
      */
+    // Usa transaccional cuando vaya acceder a ubna referencia
+    @Transactional
     public Reserva crearReserva(Reserva reserva) {
         // Validar que el aula existe
         if (reserva.getAula() == null || reserva.getAula().getId() == null) {
@@ -95,11 +93,13 @@ public class ReservaService {
     /**
      * Eliminar una reserva
      */
-    public void eliminarReserva(Long id) {
-        if (!reservaRepository.existsById(id)) {
-            throw new ReservaException("La reserva no existe");
+    public void eliminarReserva(Long id, String emailUsuario) {
+        Optional<Reserva> reserva = reservaRepository.findById(id);
+
+        // Si no es ADMIN, solo puede borrar sus propias reservas
+        if (!reserva.get().getUsuario().getEmail().equals(emailUsuario)) {
+            throw new ReservaException("No puedes eliminar reservas de otros usuarios");
         }
-        reservaRepository.deleteById(id);
     }
 
     /**
